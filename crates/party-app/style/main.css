@@ -102,3 +102,20 @@ pre {
 .players.big {
   font-size: 1.25rem;
 }
+
+.question {
+  font-size: 1.4rem;
+}
+
+.votes {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.standings {
+  padding-left: 1.25rem;
+}
+
+.winners {
+  font-size: 1.15rem;
+}

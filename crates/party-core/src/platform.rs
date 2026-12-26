@@ -18,6 +18,7 @@ const PLATFORM_END: &str = "platform:end";
 const PLATFORM_RESTART: &str = "platform:restart";
 const PLATFORM_CLOSE: &str = "platform:close";
 const PLATFORM_NICKNAME: &str = "platform:nickname";
+const PLATFORM_SETTINGS: &str = "platform:settings";
 
 pub struct Platform {
     store: SqliteStore,
@@ -49,6 +50,7 @@ impl Platform {
             game_id: info.id,
             phase: PlatformPhase::Lobby,
             match_state: Value::Null,
+            settings: serde_json::json!({}),
         };
         self.store.insert_room(&room)?;
         self.store.insert_player(&Player {
@@ -172,6 +174,7 @@ impl Platform {
             PLATFORM_END => self.end_match(token),
             PLATFORM_RESTART => self.restart_match(token),
             PLATFORM_CLOSE => self.close_room(token),
+            PLATFORM_SETTINGS => self.set_settings(token, payload.clone()),
             _ => self.game_action(token, action_id, payload),
         }
     }
@@ -193,18 +196,36 @@ impl Platform {
             return Err(CoreError::NicknameRequired);
         }
         let _ = player;
-        room.match_state = game.start(&players)?;
+        room.match_state = game.start(crate::game::StartContext {
+            room_id: &room.id,
+            players: &players,
+            settings: &room.settings,
+        })?;
         room.phase = PlatformPhase::Playing;
         self.store.clear_actions(&room.id)?;
         self.store.update_room(&room)?;
         self.mutation(&room.code)
     }
 
-    pub fn end_match(&self, token: &str) -> Result<Mutation, CoreError> {
+    pub fn set_settings(&self, token: &str, settings: Value) -> Result<Mutation, CoreError> {
+        if !settings.is_object() {
+            return Err(CoreError::InvalidSettings);
+        }
         let (mut room, _, _, _) = self.host_context(token)?;
+        if room.phase != PlatformPhase::Lobby {
+            return Err(CoreError::WrongPhase);
+        }
+        room.settings = settings;
+        self.store.update_room(&room)?;
+        self.mutation(&room.code)
+    }
+
+    pub fn end_match(&self, token: &str) -> Result<Mutation, CoreError> {
+        let (mut room, _, _, game) = self.host_context(token)?;
         if room.phase != PlatformPhase::Playing {
             return Err(CoreError::WrongPhase);
         }
+        game.on_match_end(&room.id, &room.match_state)?;
         room.phase = PlatformPhase::Results;
         self.store.update_room(&room)?;
         self.mutation(&room.code)
@@ -215,7 +236,11 @@ impl Platform {
         if room.phase != PlatformPhase::Results {
             return Err(CoreError::WrongPhase);
         }
-        room.match_state = game.start(&players)?;
+        room.match_state = game.start(crate::game::StartContext {
+            room_id: &room.id,
+            players: &players,
+            settings: &room.settings,
+        })?;
         room.phase = PlatformPhase::Playing;
         self.store.clear_actions(&room.id)?;
         self.store.update_room(&room)?;
@@ -261,6 +286,7 @@ impl Platform {
             game.handle_action(ctx)?
         };
         if matches!(result, GameActionResult::Finished) {
+            game.on_match_end(&room.id, &room.match_state)?;
             room.phase = PlatformPhase::Results;
         }
         self.store.update_room(&room)?;
@@ -347,6 +373,7 @@ impl Platform {
                 .collect(),
             game_public,
             results,
+            settings: room.settings.clone(),
         };
         assert_no_player_secrets(&public);
         let mut player_views = Vec::new();
@@ -396,10 +423,16 @@ fn platform_actions(player: &Player, phase: &PlatformPhase) -> Vec<AvailableActi
     }
     if player.is_host {
         match phase {
-            PlatformPhase::Lobby => actions.push(AvailableAction {
-                id: PLATFORM_START.into(),
-                label: "Iniciar partida".into(),
-            }),
+            PlatformPhase::Lobby => {
+                actions.push(AvailableAction {
+                    id: PLATFORM_SETTINGS.into(),
+                    label: "Configurar partida".into(),
+                });
+                actions.push(AvailableAction {
+                    id: PLATFORM_START.into(),
+                    label: "Iniciar partida".into(),
+                });
+            }
             PlatformPhase::Playing => actions.push(AvailableAction {
                 id: PLATFORM_END.into(),
                 label: "Encerrar partida".into(),

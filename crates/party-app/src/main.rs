@@ -30,8 +30,9 @@ async fn main() {
     let database_path = env::var("DATABASE_PATH")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("data/party.sqlite"));
+    let (modules, question_store) = game_modules(&database_path);
     let platform = Arc::new(
-        Platform::open(&database_path, game_modules()).expect("abrir sqlite"),
+        Platform::open(&database_path, modules).expect("abrir sqlite"),
     );
     let hub = Arc::new(Hub::new());
     let state = AppState {
@@ -44,6 +45,10 @@ async fn main() {
         .route("/healthz", get(|| async { "ok" }))
         .route("/ws/player", get(player_ws))
         .route("/ws/screen", get(screen_ws))
+        .nest_service(
+            "/internal/amigos-de-merda",
+            amigos_de_merda::admin::router(question_store),
+        )
         .leptos_routes_with_context(
             &state,
             routes,

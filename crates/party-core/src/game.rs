@@ -27,9 +27,19 @@ pub enum GameActionResult {
     Finished,
 }
 
+pub struct StartContext<'a> {
+    pub room_id: &'a str,
+    pub players: &'a [Player],
+    pub settings: &'a Value,
+}
+
 pub trait GameModule: Send + Sync {
     fn info(&self) -> GameInfo;
-    fn start(&self, players: &[Player]) -> Result<Value, CoreError>;
+    fn start(&self, ctx: StartContext<'_>) -> Result<Value, CoreError>;
+    fn on_match_end(&self, room_id: &str, match_state: &Value) -> Result<(), CoreError> {
+        let _ = (room_id, match_state);
+        Ok(())
+    }
     fn handle_action(&self, ctx: GameActionContext<'_>) -> Result<GameActionResult, CoreError>;
     fn public_state(&self, match_state: &Value, phase: &PlatformPhase) -> Value;
     fn player_state(&self, match_state: &Value, player_id: &str, phase: &PlatformPhase) -> Value;

@@ -55,6 +55,8 @@ pub struct PublicView {
     pub players: Vec<PlayerPublic>,
     pub game_public: serde_json::Value,
     pub results: Option<serde_json::Value>,
+    #[serde(default)]
+    pub settings: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

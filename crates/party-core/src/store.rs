@@ -33,14 +33,15 @@ impl SqliteStore {
     pub fn insert_room(&self, room: &Room) -> Result<(), CoreError> {
         let conn = self.conn.lock().expect("store mutex");
         conn.execute(
-            "INSERT INTO rooms (id, code, game_id, phase, match_state, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO rooms (id, code, game_id, phase, match_state, settings, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 room.id,
                 room.code,
                 room.game_id,
                 room.phase.as_str(),
                 room.match_state.to_string(),
+                room.settings.to_string(),
                 now_secs()
             ],
         )?;
@@ -68,7 +69,7 @@ impl SqliteStore {
     pub fn room_by_code(&self, code: &str) -> Result<Room, CoreError> {
         let conn = self.conn.lock().expect("store mutex");
         conn.query_row(
-            "SELECT id, code, game_id, phase, match_state FROM rooms WHERE code = ?1",
+            "SELECT id, code, game_id, phase, match_state, settings FROM rooms WHERE code = ?1",
             [code],
             row_to_room,
         )
@@ -79,7 +80,7 @@ impl SqliteStore {
     pub fn room_by_id(&self, id: &str) -> Result<Room, CoreError> {
         let conn = self.conn.lock().expect("store mutex");
         conn.query_row(
-            "SELECT id, code, game_id, phase, match_state FROM rooms WHERE id = ?1",
+            "SELECT id, code, game_id, phase, match_state, settings FROM rooms WHERE id = ?1",
             [id],
             row_to_room,
         )
@@ -133,8 +134,13 @@ impl SqliteStore {
     pub fn update_room(&self, room: &Room) -> Result<(), CoreError> {
         let conn = self.conn.lock().expect("store mutex");
         conn.execute(
-            "UPDATE rooms SET phase = ?1, match_state = ?2 WHERE id = ?3",
-            params![room.phase.as_str(), room.match_state.to_string(), room.id],
+            "UPDATE rooms SET phase = ?1, match_state = ?2, settings = ?3 WHERE id = ?4",
+            params![
+                room.phase.as_str(),
+                room.match_state.to_string(),
+                room.settings.to_string(),
+                room.id
+            ],
         )?;
         Ok(())
     }
@@ -190,6 +196,7 @@ fn migrate(conn: &Connection) -> Result<(), CoreError> {
             game_id TEXT NOT NULL,
             phase TEXT NOT NULL,
             match_state TEXT NOT NULL DEFAULT 'null',
+            settings TEXT NOT NULL DEFAULT '{}',
             created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS players (
@@ -210,6 +217,26 @@ fn migrate(conn: &Connection) -> Result<(), CoreError> {
         );
         ",
     )?;
+    ensure_column(conn, "rooms", "settings", "TEXT NOT NULL DEFAULT '{}'")?;
+    Ok(())
+}
+
+fn ensure_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    decl: &str,
+) -> Result<(), CoreError> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if !names.iter().any(|n| n == column) {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {decl}"),
+            [],
+        )?;
+    }
     Ok(())
 }
 
@@ -227,12 +254,15 @@ fn row_to_room(row: &rusqlite::Row<'_>) -> rusqlite::Result<Room> {
         )
     })?;
     let match_state: Value = serde_json::from_str(&state_raw).unwrap_or(Value::Null);
+    let settings_raw: String = row.get(5).unwrap_or_else(|_| "{}".into());
+    let settings: Value = serde_json::from_str(&settings_raw).unwrap_or(serde_json::json!({}));
     Ok(Room {
         id: row.get(0)?,
         code: row.get(1)?,
         game_id: row.get(2)?,
         phase,
         match_state,
+        settings,
     })
 }
 

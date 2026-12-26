@@ -8,6 +8,7 @@ pub struct Room {
     pub game_id: String,
     pub phase: PlatformPhase,
     pub match_state: Value,
+    pub settings: Value,
 }
 
 #[derive(Clone, Debug)]

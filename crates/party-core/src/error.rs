@@ -30,6 +30,8 @@ pub enum CoreError {
     JoinNotAllowed,
     #[error("não é possível votar em si mesmo")]
     SelfTarget,
+    #[error("configuração da partida inválida")]
+    InvalidSettings,
     #[error("{0}")]
     Game(String),
     #[error("banco de dados: {0}")]

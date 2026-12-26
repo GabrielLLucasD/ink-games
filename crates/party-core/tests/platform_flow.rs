@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use party_core::{
     AvailableAction, CoreError, GameActionContext, GameActionResult, GameInfo, GameModule,
-    GameRegistry, Platform, PlatformPhase, Player,
+    GameRegistry, Platform, PlatformPhase, StartContext,
 };
 use serde_json::{json, Value};
 
@@ -31,9 +31,9 @@ impl GameModule for SecretVoteGame {
         }
     }
 
-    fn start(&self, players: &[Player]) -> Result<Value, CoreError> {
+    fn start(&self, ctx: StartContext<'_>) -> Result<Value, CoreError> {
         let mut secrets = serde_json::Map::new();
-        for player in players {
+        for player in ctx.players {
             secrets.insert(
                 player.id.clone(),
                 json!(format!("role-{}", player.id)),

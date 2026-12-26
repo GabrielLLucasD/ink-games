@@ -1,5 +1,6 @@
 pub mod api;
 pub mod app;
+pub mod games;
 pub mod register;
 pub mod session;
 

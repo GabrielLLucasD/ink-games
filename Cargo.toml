@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/party-types", "crates/party-core", "crates/party-app"]
+members = [
+    "crates/party-types",
+    "crates/party-core",
+    "crates/party-app",
+    "crates/amigos-de-merda",
+]
 
 [workspace.package]
 version = "0.1.0"

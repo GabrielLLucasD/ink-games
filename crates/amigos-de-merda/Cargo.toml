@@ -1,0 +1,22 @@
+[package]
+name = "amigos-de-merda"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+party-types = { path = "../party-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+party-core = { path = "../party-core", optional = true }
+rusqlite = { version = "0.32", features = ["bundled"], optional = true }
+axum = { version = "0.8.0", optional = true }
+rand = { version = "0.8", optional = true }
+
+[features]
+default = ["server"]
+server = ["dep:party-core", "dep:rusqlite", "dep:rand"]
+admin = ["server", "dep:axum"]
+
+[[test]]
+name = "flow"
+required-features = ["server"]

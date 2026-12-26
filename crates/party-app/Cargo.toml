@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 party-types = { path = "../party-types" }
 party-core = { path = "../party-core", optional = true }
+amigos-de-merda = { path = "../amigos-de-merda", default-features = false }
 leptos = { version = "0.8.0" }
 leptos_router = { version = "0.8.0" }
 leptos_meta = { version = "0.8.0" }
@@ -50,6 +51,7 @@ ssr = [
     "dep:party-core",
     "dep:tower",
     "dep:futures-util",
+    "amigos-de-merda/admin",
     "leptos/ssr",
     "leptos_meta/ssr",
     "leptos_router/ssr",

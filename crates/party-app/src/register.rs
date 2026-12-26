@@ -2,12 +2,16 @@
 //! Incluir um jogo novo: adicionar o crate nas dependências e uma linha aqui.
 //! O núcleo (`party-core`) não recebe ramificações específicas de jogo.
 
+use amigos_de_merda::{GAME_ID, GAME_PATH};
+
 #[cfg(feature = "ssr")]
 use party_core::GameRegistry;
 
-/// UIs de jogo no frontend. Cada módulo de jogo pode acrescentar a sua.
 pub fn game_uis() -> Vec<GameUiMeta> {
-    Vec::new()
+    vec![GameUiMeta {
+        id: GAME_ID,
+        path: GAME_PATH,
+    }]
 }
 
 #[derive(Clone, Copy)]
@@ -17,6 +21,16 @@ pub struct GameUiMeta {
 }
 
 #[cfg(feature = "ssr")]
-pub fn game_modules() -> GameRegistry {
-    GameRegistry::new()
+pub fn game_modules(
+    database_path: &std::path::Path,
+) -> (GameRegistry, std::sync::Arc<amigos_de_merda::store::QuestionStore>) {
+    use std::sync::Arc;
+
+    use amigos_de_merda::module::AmigosDeMerda;
+
+    let game = AmigosDeMerda::new(database_path.to_path_buf()).expect("módulo Amigos de Merda");
+    let store = game.store();
+    let mut games = GameRegistry::new();
+    games.register(Arc::new(game));
+    (games, store)
 }

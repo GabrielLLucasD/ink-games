@@ -25,6 +25,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "amigos-de-merda"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "party-core",
+ "party-types",
+ "rand 0.8.8",
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "any_spawner"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1327,6 +1340,7 @@ checksum = "f38d5652c16fde515bb1ecef450ab0f6a219d619a7274976324d5e377f7dceba"
 name = "party-app"
 version = "0.1.0"
 dependencies = [
+ "amigos-de-merda",
  "axum",
  "console_error_panic_hook",
  "futures-util",

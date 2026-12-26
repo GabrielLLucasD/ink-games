@@ -11,6 +11,7 @@ use serde_json::json;
 use crate::api::{
     create_room, fetch_player_view, fetch_public_view, join_room, list_games, submit_player_action,
 };
+use crate::games::amigos::{is_amigos, AmigosPlayer, AmigosScreen};
 use crate::session::{load_token, save_token};
 #[cfg(not(feature = "ssr"))]
 use crate::session::ws_url;
@@ -310,6 +311,9 @@ fn PlayerPanel(
     let public_game = serde_json::to_string_pretty(&current.public.game_public).unwrap_or_default();
     let token_for_nick = token.clone();
     let token_for_actions = token.clone();
+    let amigos = is_amigos(&current.public.game.id);
+    let amigos_current = current.clone();
+    let token_amigos = token.clone();
 
     view! {
         <h1>"Sala " {code.clone()}</h1>
@@ -357,8 +361,11 @@ fn PlayerPanel(
             </label>
             <button type="submit">"Confirmar apelido"</button>
         </form>
+        <Show when=move || amigos>
+            <AmigosPlayer current=amigos_current.clone() token=token_amigos.clone() view=view error=error/>
+        </Show>
         <div class="actions">
-            {actions.into_iter().filter(|a| a.id != "platform:nickname").map(|action| {
+            {actions.into_iter().filter(|a| a.id != "platform:nickname" && a.id != "platform:settings" && !amigos).map(|action| {
                 let id = action.id.clone();
                 let label = action.label.clone();
                 let tok = token_for_actions.clone();
@@ -381,11 +388,13 @@ fn PlayerPanel(
                 }
             }).collect_view()}
         </div>
-        <h2>"Sua tela"</h2>
-        <pre class="secret">{private}</pre>
-        <h2>"Público do jogo"</h2>
-        <pre>{public_game}</pre>
-        {results.map(|text| view! { <h2>"Resultados"</h2><pre>{text}</pre> })}
+        <Show when=move || !amigos>
+            <h2>"Sua tela"</h2>
+            <pre class="secret">{private.clone()}</pre>
+            <h2>"Público do jogo"</h2>
+            <pre>{public_game.clone()}</pre>
+            {results.clone().map(|text| view! { <h2>"Resultados"</h2><pre>{text}</pre> })}
+        </Show>
         <Show when=move || error.get().is_some()>
             <p class="error">{move || error.get().unwrap_or_default()}</p>
         </Show>
@@ -428,22 +437,26 @@ fn GameScreen() -> impl IntoView {
             {move || match view.get() {
                 None => view! { <p>"Carregando tela compartilhada..."</p> }.into_any(),
                 Some(current) => {
-                    let players = current.players.clone();
-                    let public_game = serde_json::to_string_pretty(&current.game_public).unwrap_or_default();
-                    let results = current.results.as_ref().map(|v| serde_json::to_string_pretty(v).unwrap_or_default());
-                    view! {
-                        <p class="eyebrow">{current.game.name.clone()}</p>
-                        <h1>"Sala " {current.room_code.clone()}</h1>
-                        <p class="phase">{format!("{:?}", current.phase)}</p>
-                        <ul class="players big">
-                            {players.into_iter().map(|p| {
-                                let nick = p.nickname.unwrap_or_else(|| "(sem apelido)".into());
-                                view! { <li>{nick}</li> }
-                            }).collect_view()}
-                        </ul>
-                        <pre>{public_game}</pre>
-                        {results.map(|text| view! { <pre class="results">{text}</pre> })}
-                    }.into_any()
+                    if is_amigos(&current.game.id) {
+                        view! { <AmigosScreen current=current/> }.into_any()
+                    } else {
+                        let players = current.players.clone();
+                        let public_game = serde_json::to_string_pretty(&current.game_public).unwrap_or_default();
+                        let results = current.results.as_ref().map(|v| serde_json::to_string_pretty(v).unwrap_or_default());
+                        view! {
+                            <p class="eyebrow">{current.game.name.clone()}</p>
+                            <h1>"Sala " {current.room_code.clone()}</h1>
+                            <p class="phase">{format!("{:?}", current.phase)}</p>
+                            <ul class="players big">
+                                {players.into_iter().map(|p| {
+                                    let nick = p.nickname.unwrap_or_else(|| "(sem apelido)".into());
+                                    view! { <li>{nick}</li> }
+                                }).collect_view()}
+                            </ul>
+                            <pre>{public_game}</pre>
+                            {results.map(|text| view! { <pre class="results">{text}</pre> })}
+                        }.into_any()
+                    }
                 }
             }}
             <Show when=move || error.get().is_some()>
