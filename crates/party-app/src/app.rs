@@ -54,10 +54,10 @@ pub fn App() -> impl IntoView {
     provide_meta_context();
     view! {
         <Stylesheet id="leptos" href="/pkg/party-app.css"/>
-        <Title text="Party Games"/>
+        <Title text="InkGames"/>
         <Router>
             <header class="top">
-                <A href="/">"Party Games"</A>
+                <A href="/">"InkGames"</A>
             </header>
             <main>
                 <Routes fallback=|| view! { <p>"Página não encontrada."</p> }>

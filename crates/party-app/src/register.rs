@@ -28,7 +28,7 @@ pub fn game_modules(
 
     use amigos_de_merda::module::AmigosDeMerda;
 
-    let game = AmigosDeMerda::new(database_path.to_path_buf()).expect("módulo Amigos de Merda");
+    let game = AmigosDeMerda::new(database_path.to_path_buf()).expect("módulo Sócios de merda");
     let store = game.store();
     let mut games = GameRegistry::new();
     games.register(Arc::new(game));
