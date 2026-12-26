@@ -13,6 +13,7 @@ use crate::api::{
 };
 use crate::games::amigos::{is_amigos, AmigosPlayer, AmigosScreen};
 use crate::session::{load_token, save_token};
+use crate::theme::{game_icon_src, APP_LOGO_ALT, APP_LOGO_SRC, HOME_SUBTITLE, HOME_TITLE};
 #[cfg(not(feature = "ssr"))]
 use crate::session::ws_url;
 
@@ -57,7 +58,9 @@ pub fn App() -> impl IntoView {
         <Title text="InkGames"/>
         <Router>
             <header class="top">
-                <A href="/">"InkGames"</A>
+                <A href="/">
+                    <img class="logo" src=APP_LOGO_SRC alt=APP_LOGO_ALT/>
+                </A>
             </header>
             <main>
                 <Routes fallback=|| view! { <p>"Página não encontrada."</p> }>
@@ -76,8 +79,8 @@ fn HomePage() -> impl IntoView {
     let games = Resource::new(|| (), |_| async move { list_games().await });
     view! {
         <section class="panel">
-            <h1>"Jogos da festa"</h1>
-            <p class="lead">"Cada pessoa entra pelo celular. A TV abre a tela compartilhada."</p>
+            <h1>{HOME_TITLE}</h1>
+            <p class="lead">{HOME_SUBTITLE}</p>
             <Suspense fallback=move || view! { <p>"Carregando jogos..."</p> }>
                 {move || match games.get() {
                     Some(Ok(list)) if list.is_empty() => view! {
@@ -98,11 +101,15 @@ fn GameList(games: Vec<GameInfo>) -> impl IntoView {
         <ul class="games">
             {games.into_iter().map(|game| {
                 let href = format!("/jogo/{}", game.path);
+                let icon = game_icon_src(&game.path);
                 view! {
                     <li>
                         <A href=href>
-                            <strong>{game.name}</strong>
-                            <span>{format!("{}–{} jogadores", game.min_players, game.max_players)}</span>
+                            <img class="game-icon" src=icon alt=""/>
+                            <span class="game-copy">
+                                <strong>{game.name}</strong>
+                                <span>{format!("{}–{} jogadores", game.min_players, game.max_players)}</span>
+                            </span>
                         </A>
                     </li>
                 }
