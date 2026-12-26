@@ -11,12 +11,26 @@ body {
 }
 
 a {
-  color: #ffb347;
+  color: #7EB6FF;
 }
 
 .top {
+  display: flex;
+  justify-content: center;
+  align-items: center;
   padding: 1rem 1.25rem;
   border-bottom: 1px solid #2c2833;
+}
+
+.top a {
+  display: flex;
+  justify-content: center;
+}
+
+.logo {
+  display: block;
+  height: 4.5rem;
+  width: auto;
 }
 
 main {
@@ -58,9 +72,28 @@ main {
   text-decoration: none;
 }
 
+.games a {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.game-icon {
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.game-copy {
+  display: grid;
+  gap: 0.15rem;
+  text-align: left;
+}
+
 button {
   cursor: pointer;
-  background: #e85d4c;
+  background: #175daf;
   color: #fff;
 }
 

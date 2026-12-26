@@ -3,6 +3,7 @@ pub mod app;
 pub mod games;
 pub mod register;
 pub mod session;
+pub mod theme;
 
 #[cfg(feature = "ssr")]
 pub mod hub;
