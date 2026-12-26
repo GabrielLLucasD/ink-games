@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 pub const GAME_ID: &str = "amigos-de-merda";
 pub const GAME_NAME: &str = "Sócios de merda";
 pub const GAME_PATH: &str = "amigos-de-merda";
-pub const MIN_PLAYERS: u32 = 3;
+pub const MIN_PLAYERS: u32 = 2;
 pub const MAX_PLAYERS: u32 = 16;
 pub const MIN_ROUNDS: u32 = 10;
 pub const MAX_ROUNDS: u32 = 50;

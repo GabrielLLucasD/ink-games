@@ -1,4 +1,5 @@
 use leptos::prelude::*;
+use leptos::server_fn::codec::Json;
 use party_types::{CreateRoomResponse, GameInfo, JoinRoomResponse, PlayerView, PublicView};
 use serde_json::Value;
 
@@ -31,7 +32,7 @@ pub async fn join_room(code: String) -> Result<JoinRoomResponse, ServerFnError> 
     Ok(response)
 }
 
-#[server]
+#[server(input = Json, output = Json)]
 pub async fn submit_player_action(
     token: String,
     action_id: String,
