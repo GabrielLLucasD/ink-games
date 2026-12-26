@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["crates/party-types", "crates/party-core", "crates/party-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

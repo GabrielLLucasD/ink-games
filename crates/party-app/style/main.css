@@ -1,0 +1,104 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #121015;
+  color: #f4f0ea;
+  line-height: 1.45;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: #ffb347;
+}
+
+.top {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #2c2833;
+}
+
+main {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+}
+
+.panel, .screen {
+  display: grid;
+  gap: 1rem;
+}
+
+.lead, .meta, .eyebrow, .phase {
+  color: #c8c0b4;
+}
+
+.games, .players {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.games a, button, input {
+  font: inherit;
+}
+
+.games a, button {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  border: 0;
+  background: #2a2430;
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  cursor: pointer;
+  background: #e85d4c;
+  color: #fff;
+}
+
+input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.35rem;
+  padding: 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid #3a3442;
+  background: #1a171f;
+  color: inherit;
+}
+
+.join, form, .actions {
+  display: grid;
+  gap: 0.75rem;
+}
+
+pre {
+  overflow: auto;
+  background: #1a171f;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+}
+
+.secret {
+  border: 1px solid #5c4a1f;
+}
+
+.error {
+  color: #ff8a7a;
+}
+
+.empty {
+  color: #c8c0b4;
+}
+
+.players.big {
+  font-size: 1.25rem;
+}
