@@ -2,7 +2,6 @@
 
 Plataforma web de party games presenciais. Cada pessoa joga pelo celular; a TV ou o PC pode abrir a tela compartilhada. Não há contas de usuário. O servidor é a autoridade do estado da partida, e informação secreta de um jogador nunca vai para a tela pública.
 
-O repositório se chama `amigosdmerda2026`. O nome visível do produto é **InkGames**.
 
 ## Arquitetura
 
