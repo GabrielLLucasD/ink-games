@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use crate::api::submit_player_action;
 use crate::games::amigos_ui::{
     host_action_class, is_host_manage_action, leader_headline, ranking_rows, reveal_round_key,
-    scored_question_lines, should_hold_reveal, string_list, winner_ids,
+    scored_question_lines, should_hold_reveal, show_question_card, string_list, winner_ids,
 };
 use amigos_de_merda::engine::{ACTION_VOTE, DEFAULT_ROUNDS};
 
@@ -131,6 +131,7 @@ pub fn AmigosHostManage(
         .map(|action| host_action_button(action, token.clone(), view, error))
         .collect_view();
     view! {
+        <hr class="match-divider host-scored-divider"/>
         <section class="host-manage compact">
             <h2>"Gerenciamento"</h2>
             {next_round.map(|action| {
@@ -234,10 +235,10 @@ pub fn AmigosPlayer(
         .and_then(Value::as_u64)
         .unwrap_or(0);
 
-    let question_view = if question.is_empty() {
-        view! { <></> }.into_any()
-    } else {
+    let question_view = if show_question_card(&question, &stage, hold_reveal) {
         view! { <QuestionCard question=question round=round rounds_total=rounds_total/> }.into_any()
+    } else {
+        view! { <></> }.into_any()
     };
 
     let body = if hold_reveal {
@@ -370,10 +371,10 @@ pub fn AmigosScreen(current: PublicView, hold_reveal: bool) -> impl IntoView {
 
     view! {
         <p class="eyebrow">{name}</p>
-        {if question.is_empty() {
-            view! { <></> }.into_any()
-        } else {
+        {if show_question_card(&question, &stage, hold_reveal) {
             view! { <QuestionCard question=question round=round rounds_total=rounds_total/> }.into_any()
+        } else {
+            view! { <></> }.into_any()
         }}
         {stage_view}
         <hr class="match-divider"/>
@@ -689,5 +690,7 @@ mod tests {
         let src = include_str!("amigos.rs");
         assert!(src.contains("fn QuestionCard"));
         assert!(src.contains("class=\"question-card turn-stage\""));
+        assert!(src.contains("show_question_card(&question, &stage, hold_reveal)"));
+        assert!(src.contains("host-scored-divider"));
     }
 }
