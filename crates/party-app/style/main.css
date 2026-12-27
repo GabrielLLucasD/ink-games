@@ -207,8 +207,8 @@ pre {
 }
 
 .card-mark {
-  width: 3.2rem;
-  height: 3.2rem;
+  width: 4.6rem;
+  height: 4.6rem;
   object-fit: contain;
 }
 
@@ -269,6 +269,10 @@ pre {
   border: 0;
   border-top: 1px solid #3a3442;
   margin: 0.25rem 0;
+}
+
+.host-scored-divider {
+  margin: 1.35rem 0 1.1rem;
 }
 
 .next-round-slot {

@@ -65,6 +65,10 @@ pub fn should_hold_reveal(
     stage == "reveal" && pending.is_empty() && player_count > 0 && voted.len() == player_count
 }
 
+pub fn show_question_card(question: &str, stage: &str, hold_reveal: bool) -> bool {
+    !question.is_empty() && !hold_reveal && stage != "reveal"
+}
+
 pub fn reveal_round_key(game_public: &Value) -> i64 {
     game_public
         .get("question_id")
@@ -136,9 +140,8 @@ pub fn scored_question_lines(game_private: &Value) -> Vec<String> {
             rows.iter()
                 .filter_map(|row| {
                     let question = row.get("question").and_then(Value::as_str)?;
-                    let points = row.get("points").and_then(Value::as_u64).unwrap_or(0);
                     let round = row.get("round").and_then(Value::as_u64).unwrap_or(0);
-                    Some(format!("Rodada {round}: {question} ({points} ponto(s))"))
+                    Some(format!("Rodada {round}: {question}"))
                 })
                 .collect()
         })
@@ -253,6 +256,10 @@ mod tests {
         ));
         assert!(!should_hold_reveal("voting", &[], &voted, 2));
         assert_eq!(REVEAL_HOLD_MS, 2000);
+        assert!(show_question_card("Quem some na festa?", "voting", false));
+        assert!(!show_question_card("Quem some na festa?", "voting", true));
+        assert!(!show_question_card("Quem some na festa?", "reveal", false));
+        assert!(!show_question_card("", "voting", false));
     }
 
     #[test]
@@ -305,6 +312,9 @@ mod tests {
         assert!(css.contains(".question-card"));
         assert!(css.contains(".card-corner"));
         assert!(css.contains("@keyframes card-deal"));
+        assert!(css.contains(".host-scored-divider"));
+        assert!(css.contains("width: 4.6rem"));
+        assert!(css.contains("height: 4.6rem"));
     }
 
     #[test]
@@ -317,6 +327,8 @@ mod tests {
         assert!(src.contains("card-corner"));
         assert!(src.contains("QuestionCard"));
         assert_eq!(src.matches("<QuestionCard").count(), 2);
+        assert!(src.contains("show_question_card"));
+        assert!(src.contains("host-scored-divider"));
     }
 
     #[test]
@@ -363,7 +375,7 @@ mod tests {
         });
         assert_eq!(
             scored_question_lines(&private),
-            vec!["Rodada 1: Quem some na festa? (2 ponto(s))"]
+            vec!["Rodada 1: Quem some na festa?"]
         );
     }
 }
