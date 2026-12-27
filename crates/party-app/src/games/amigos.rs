@@ -4,7 +4,8 @@ use serde_json::{json, Value};
 
 use crate::api::submit_player_action;
 use crate::games::amigos_ui::{
-    is_host_manage_action, leader_headline, reveal_round_key, should_hold_reveal, string_list,
+    host_action_class, is_host_manage_action, leader_headline, ranking_rows, reveal_round_key,
+    scored_question_lines, should_hold_reveal, string_list, winner_ids,
 };
 use amigos_de_merda::engine::{ACTION_VOTE, DEFAULT_ROUNDS};
 
@@ -114,17 +115,32 @@ pub fn AmigosHostManage(
     error: RwSignal<Option<String>>,
 ) -> impl IntoView {
     let phase = current.public.phase.clone();
-    let buttons = current
+    let actions: Vec<AvailableAction> = current
         .available_actions
         .iter()
         .filter(|a| is_host_manage_action(&a.id, &phase))
         .cloned()
+        .collect();
+    let next_round = actions
+        .iter()
+        .find(|a| a.id == amigos_de_merda::engine::ACTION_NEXT_ROUND)
+        .cloned();
+    let rest = actions
+        .into_iter()
+        .filter(|a| a.id != amigos_de_merda::engine::ACTION_NEXT_ROUND)
         .map(|action| host_action_button(action, token.clone(), view, error))
         .collect_view();
     view! {
         <section class="host-manage compact">
             <h2>"Gerenciamento"</h2>
-            <div class="actions">{buttons}</div>
+            {next_round.map(|action| {
+                view! {
+                    <div class="next-round-slot">
+                        {host_action_button(action, token.clone(), view, error)}
+                    </div>
+                }
+            })}
+            <div class="actions">{rest}</div>
         </section>
     }
 }
@@ -137,9 +153,11 @@ fn host_action_button(
 ) -> impl IntoView {
     let id = action.id.clone();
     let label = action.label.clone();
+    let class = host_action_class(&action.id);
     view! {
         <button
             type="button"
+            class=class
             on:click=move |_| {
                 let id = id.clone();
                 let tok = token.clone();
@@ -203,8 +221,7 @@ pub fn AmigosPlayer(
         .cloned()
         .collect();
     let token_vote = token;
-    let in_results = public.phase == PlatformPhase::Results;
-    let results = public.results.clone();
+    let scored = scored_question_lines(&current.game_private);
     let players = public.players.clone();
     let round = public
         .game_public
@@ -220,13 +237,7 @@ pub fn AmigosPlayer(
     let question_view = if question.is_empty() {
         view! { <></> }.into_any()
     } else {
-        view! {
-            <div class="turn-stage">
-                <p class="phase">{format!("Rodada {round} de {rounds_total}")}</p>
-                <h2 class="question">{question}</h2>
-            </div>
-        }
-        .into_any()
+        view! { <QuestionCard question=question round=round rounds_total=rounds_total/> }.into_any()
     };
 
     let body = if hold_reveal {
@@ -283,19 +294,12 @@ pub fn AmigosPlayer(
         view! { <></> }.into_any()
     };
 
-    let final_results = if in_results {
-        results
-            .map(|r| view! { <FinalResults results=r players=players.clone()/> }.into_any())
-            .unwrap_or_else(|| view! { <></> }.into_any())
-    } else {
-        view! { <></> }.into_any()
-    };
-
     view! {
         {question_view}
         {body}
+        <hr class="match-divider"/>
         <Standings standings=standings players=players/>
-        {final_results}
+        <ScoredQuestions items=scored/>
     }
 }
 
@@ -366,13 +370,159 @@ pub fn AmigosScreen(current: PublicView, hold_reveal: bool) -> impl IntoView {
 
     view! {
         <p class="eyebrow">{name}</p>
-        <div class="turn-stage">
-            <p class="phase">{format!("Rodada {round} de {rounds_total}")}</p>
-            <h1>{question}</h1>
-        </div>
+        {if question.is_empty() {
+            view! { <></> }.into_any()
+        } else {
+            view! { <QuestionCard question=question round=round rounds_total=rounds_total/> }.into_any()
+        }}
         {stage_view}
+        <hr class="match-divider"/>
         <Standings standings=standings players=players.clone()/>
         {results.map(|r| view! { <FinalResults results=r players=players/> })}
+    }
+}
+
+#[component]
+pub fn AmigosScreenResults(current: PublicView) -> impl IntoView {
+    let results = current.results.clone().unwrap_or(json!({}));
+    let standings = current
+        .game_public
+        .get("standings")
+        .cloned()
+        .unwrap_or(json!([]));
+    let ranking = ranking_rows(&results, &standings);
+    let winners = winner_ids(&results, &ranking);
+    let nick_by_id = nick_map(&current.players);
+    let winner_names = winners
+        .iter()
+        .map(|id| nick_by_id.get(id).cloned().unwrap_or_else(|| id.clone()))
+        .collect::<Vec<_>>();
+    let headline = match winner_names.len() {
+        0 => "Sem pontuação nesta partida".to_string(),
+        1 => format!("Mais pontos: {}", winner_names[0]),
+        _ => format!("Mais pontos: {}", winner_names.join(", ")),
+    };
+    let items = ranking
+        .into_iter()
+        .enumerate()
+        .map(|(index, (id, score))| {
+            let name = nick_by_id.get(&id).cloned().unwrap_or(id.clone());
+            let class = if winners.contains(&id) {
+                "score-card leader"
+            } else {
+                "score-card"
+            };
+            view! {
+                <article class=class>
+                    <span class="score-name">{format!("{}. {name}", index + 1)}</span>
+                    <strong class="score-value">{format!("{score}")}</strong>
+                    <span class="score-label">"pontos"</span>
+                </article>
+            }
+        })
+        .collect_view();
+    view! {
+        <section class="results-screen">
+            <h1>"Resultados"</h1>
+            <p class="leader-highlight">{headline}</p>
+            <h2>"Ranking"</h2>
+            <div class="score-cards">{items}</div>
+        </section>
+    }
+}
+
+#[component]
+pub fn AmigosResults(current: PlayerView) -> impl IntoView {
+    let results = current.public.results.clone().unwrap_or(json!({}));
+    let standings = current
+        .public
+        .game_public
+        .get("standings")
+        .cloned()
+        .unwrap_or(json!([]));
+    let ranking = ranking_rows(&results, &standings);
+    let winners = winner_ids(&results, &ranking);
+    let nick_by_id = nick_map(&current.public.players);
+    let closed = current.public.phase == PlatformPhase::Closed;
+    let winner_names = winners
+        .iter()
+        .map(|id| nick_by_id.get(id).cloned().unwrap_or_else(|| id.clone()))
+        .collect::<Vec<_>>();
+    let headline = match winner_names.len() {
+        0 => "Sem pontuação nesta partida".to_string(),
+        1 => format!("Mais pontos: {}", winner_names[0]),
+        _ => format!("Mais pontos: {}", winner_names.join(", ")),
+    };
+    let items = ranking
+        .into_iter()
+        .enumerate()
+        .map(|(index, (id, score))| {
+            let name = nick_by_id.get(&id).cloned().unwrap_or(id.clone());
+            let class = if winners.contains(&id) {
+                "score-card leader"
+            } else {
+                "score-card"
+            };
+            view! {
+                <article class=class>
+                    <span class="score-name">{format!("{}. {name}", index + 1)}</span>
+                    <strong class="score-value">{format!("{score}")}</strong>
+                    <span class="score-label">"pontos"</span>
+                </article>
+            }
+        })
+        .collect_view();
+    let scored = scored_question_lines(&current.game_private);
+    view! {
+        <section class="results-screen">
+            <h1>"Resultados"</h1>
+            {closed.then(|| view! { <p class="meta">"Sala encerrada"</p> })}
+            <p class="leader-highlight">{headline}</p>
+            <h2>"Ranking"</h2>
+            <div class="score-cards">{items}</div>
+            <ScoredQuestions items=scored/>
+        </section>
+    }
+}
+
+#[component]
+fn ScoredQuestions(items: Vec<String>) -> impl IntoView {
+    let empty = items.is_empty();
+    let rows = items
+        .into_iter()
+        .map(|line| view! { <li class="player-row">{line}</li> })
+        .collect_view();
+    view! {
+        <section class="scored-questions">
+            <h2>"Perguntas em que você pontuou"</h2>
+            {if empty {
+                view! { <p class="empty">"Nenhuma pergunta pontuada ainda."</p> }.into_any()
+            } else {
+                view! { <ul class="players styled">{rows}</ul> }.into_any()
+            }}
+        </section>
+    }
+}
+
+#[component]
+fn QuestionCard(question: String, round: u64, rounds_total: u64) -> impl IntoView {
+    let index = round.to_string();
+    view! {
+        <article class="question-card turn-stage" aria-label="Carta da pergunta">
+            <div class="card-corner top">
+                <span class="card-index">{index.clone()}</span>
+                <span class="card-suit">"♠"</span>
+            </div>
+            <div class="card-face">
+                <img class="card-mark" src="/sociosmerda_logo.png" alt=""/>
+                <p class="card-kicker">{format!("Rodada {round} de {rounds_total}")}</p>
+                <h2 class="question">{question}</h2>
+            </div>
+            <div class="card-corner bottom">
+                <span class="card-index">{index}</span>
+                <span class="card-suit">"♠"</span>
+            </div>
+        </article>
     }
 }
 
@@ -532,5 +682,12 @@ mod tests {
         assert_eq!(view_reveal_round_key(&all_voted), 3);
         assert_eq!(REVEAL_HOLD_MS, 2000);
         assert!(public_hides_vote_targets(&all_voted));
+    }
+
+    #[test]
+    fn player_and_screen_use_question_card() {
+        let src = include_str!("amigos.rs");
+        assert!(src.contains("fn QuestionCard"));
+        assert!(src.contains("class=\"question-card turn-stage\""));
     }
 }

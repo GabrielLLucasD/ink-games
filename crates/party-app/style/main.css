@@ -140,6 +140,105 @@ pre {
   font-size: 1.4rem;
 }
 
+.question-card {
+  position: relative;
+  width: min(100%, 21rem);
+  min-height: 28rem;
+  margin: 0.25rem auto 0.5rem;
+  padding: 0.9rem 0.85rem 0.8rem;
+  box-sizing: border-box;
+  border-radius: 1.05rem;
+  background:
+    linear-gradient(180deg, #fffaf1 0%, #f3ead8 100%);
+  color: #1c1612;
+  box-shadow:
+    0 0 0 2px #fffaf1,
+    0 0 0 5px #175daf,
+    0 16px 36px rgba(0, 0, 0, 0.42);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  animation: card-deal 0.38s ease-out;
+}
+
+.question-card::before {
+  content: "";
+  position: absolute;
+  inset: 0.55rem;
+  border: 1px solid #d7c7a6;
+  border-radius: 0.7rem;
+  pointer-events: none;
+}
+
+.card-corner {
+  display: grid;
+  justify-items: center;
+  width: 2.1rem;
+  line-height: 1;
+  color: #175daf;
+  z-index: 1;
+}
+
+.card-corner.top {
+  justify-self: start;
+}
+
+.card-corner.bottom {
+  justify-self: end;
+  transform: rotate(180deg);
+}
+
+.card-index {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.card-suit {
+  font-size: 0.95rem;
+}
+
+.card-face {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.7rem;
+  padding: 0.4rem 1.15rem 0.6rem;
+  text-align: center;
+  z-index: 1;
+}
+
+.card-mark {
+  width: 3.2rem;
+  height: 3.2rem;
+  object-fit: contain;
+}
+
+.card-kicker {
+  margin: 0;
+  color: #6b5a45;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.question-card .question {
+  margin: 0;
+  color: #1c1612;
+  font-size: 1.35rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+@keyframes card-deal {
+  from {
+    opacity: 0;
+    transform: translateY(0.8rem) rotate(-2.5deg) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(0) scale(1);
+  }
+}
+
 .votes {
   display: grid;
   gap: 0.5rem;
@@ -165,10 +264,34 @@ pre {
   gap: 0.75rem;
 }
 
-.landing-divider {
+.landing-divider,
+.match-divider {
   border: 0;
   border-top: 1px solid #3a3442;
   margin: 0.25rem 0;
+}
+
+.next-round-slot {
+  margin-bottom: 1rem;
+}
+
+button.btn-danger {
+  background: #b42318;
+}
+
+button.btn-warn {
+  background: #d4a017;
+  color: #1a171f;
+}
+
+.host-screen-link {
+  margin: 0;
+}
+
+.scored-questions,
+.results-screen {
+  display: grid;
+  gap: 0.75rem;
 }
 
 .host-manage {
@@ -248,6 +371,10 @@ pre {
 
 .turn-stage {
   animation: turn-in 0.28s ease-out;
+}
+
+.question-card.turn-stage {
+  animation: card-deal 0.38s ease-out;
 }
 
 .reveal-loading {

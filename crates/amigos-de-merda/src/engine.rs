@@ -36,6 +36,15 @@ pub struct MatchState {
     pub used_in_match: Vec<i64>,
     pub round_tally: HashMap<String, u32>,
     pub round_leaders: Vec<String>,
+    #[serde(default)]
+    pub scored_questions: HashMap<String, Vec<ScoredQuestion>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ScoredQuestion {
+    pub round: u32,
+    pub question: String,
+    pub points: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -92,6 +101,7 @@ pub fn start_match(
         question,
         HashMap::from_iter(player_ids.iter().map(|id| (id.clone(), 0))),
         Vec::new(),
+        HashMap::new(),
     ))
 }
 
@@ -113,7 +123,9 @@ pub fn apply_vote(
     if state.votes.contains_key(player_id) {
         return Err(EngineError::DuplicateVote);
     }
-    state.votes.insert(player_id.to_string(), target_id.to_string());
+    state
+        .votes
+        .insert(player_id.to_string(), target_id.to_string());
     if state.votes.len() == player_ids.len() {
         close_voting(state, player_ids)?;
     }
@@ -138,6 +150,17 @@ pub fn close_voting(
     }
     for (id, count) in &tally {
         *state.scores.entry(id.clone()).or_insert(0) += *count;
+        if *count > 0 {
+            state
+                .scored_questions
+                .entry(id.clone())
+                .or_default()
+                .push(ScoredQuestion {
+                    round: state.round_index,
+                    question: state.current_question.clone(),
+                    points: *count,
+                });
+        }
     }
     let max = tally.values().copied().max().unwrap_or(0);
     let leaders = if max == 0 {
@@ -170,6 +193,7 @@ pub fn next_round(
         return Ok(EngineOutcome::MatchFinished);
     };
     let scores = state.scores.clone();
+    let scored_questions = state.scored_questions.clone();
     let mut used = state.used_in_match.clone();
     if !used.contains(&state.current_question_id) {
         used.push(state.current_question_id);
@@ -182,6 +206,7 @@ pub fn next_round(
         question,
         scores,
         used,
+        scored_questions,
     );
     Ok(EngineOutcome::Continue)
 }
@@ -234,7 +259,12 @@ pub fn public_view(state: &MatchState, player_ids: &[String]) -> Value {
 
 pub fn player_private(state: &MatchState, player_id: &str) -> Value {
     json!({
-        "submitted": state.votes.contains_key(player_id)
+        "submitted": state.votes.contains_key(player_id),
+        "scored_questions": state
+            .scored_questions
+            .get(player_id)
+            .cloned()
+            .unwrap_or_default()
     })
 }
 
@@ -303,6 +333,7 @@ fn new_round_state(
     question: Question,
     scores: HashMap<String, u32>,
     mut used_in_match: Vec<i64>,
+    scored_questions: HashMap<String, Vec<ScoredQuestion>>,
 ) -> MatchState {
     if !used_in_match.contains(&question.id) {
         used_in_match.push(question.id);
@@ -323,6 +354,7 @@ fn new_round_state(
         used_in_match,
         round_tally,
         round_leaders: Vec::new(),
+        scored_questions,
     }
 }
 
@@ -353,13 +385,7 @@ mod tests {
     }
 
     fn started() -> MatchState {
-        start_match(
-            &players(),
-            "a",
-            &json!({ "rounds": 10 }),
-            q(1),
-        )
-        .unwrap()
+        start_match(&players(), "a", &json!({ "rounds": 10 }), q(1)).unwrap()
     }
 
     #[test]
@@ -406,6 +432,16 @@ mod tests {
         assert_eq!(state.scores["b"], 2);
         assert_eq!(state.scores["c"], 1);
         assert_eq!(state.round_leaders, vec!["b".to_string()]);
+        assert_eq!(state.scored_questions["b"][0].question, "Pergunta 1");
+        assert_eq!(state.scored_questions["b"][0].points, 2);
+        assert_eq!(
+            player_private(&state, "b")["scored_questions"][0]["points"],
+            json!(2)
+        );
+        assert!(player_private(&state, "a")["scored_questions"]
+            .as_array()
+            .unwrap()
+            .is_empty());
         let public = public_view(&state, &players()).to_string();
         assert!(public.contains("round_tally"));
         assert!(!public.contains("\"a\":\"b\""));
