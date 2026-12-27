@@ -3,19 +3,23 @@ use leptos_meta::{provide_meta_context, MetaTags, Stylesheet, Title};
 use leptos_router::components::{Route, Router, Routes, A};
 use leptos_router::hooks::use_params_map;
 use leptos_router::path;
-use party_types::{GameInfo, PlayerView, PublicView};
 #[cfg(not(feature = "ssr"))]
 use party_types::WsServerMessage;
+use party_types::{GameInfo, PlayerView, PublicView};
 use serde_json::json;
 
 use crate::api::{
     create_room, fetch_player_view, fetch_public_view, join_room, list_games, submit_player_action,
 };
-use crate::games::amigos::{is_amigos, AmigosPlayer, AmigosScreen};
-use crate::session::{load_token, save_token};
-use crate::theme::{game_icon_src, APP_LOGO_ALT, APP_LOGO_SRC, HOME_SUBTITLE, HOME_TITLE};
+use crate::games::amigos::{
+    is_amigos, view_reveal_round_key, view_should_hold_reveal, AmigosHostManage, AmigosLobbyHost,
+    AmigosPlayer, AmigosScreen,
+};
+use crate::games::amigos_ui::{is_socios_landing, landing_shows_player_range, REVEAL_HOLD_MS};
 #[cfg(not(feature = "ssr"))]
 use crate::session::ws_url;
+use crate::session::{load_token, save_token};
+use crate::theme::{game_icon_src, APP_LOGO_ALT, APP_LOGO_SRC, HOME_SUBTITLE, HOME_TITLE};
 
 #[cfg(feature = "ssr")]
 #[derive(Clone)]
@@ -165,39 +169,86 @@ fn GameLanding() -> impl IntoView {
                     None => view! { <p class="error">"Jogo não encontrado."</p> }.into_any(),
                     Some(game) => {
                         let game_id = game.id.clone();
-                        view! {
-                            <section class="panel">
-                                <h1>{game.name.clone()}</h1>
-                                <p>{format!("{} a {} jogadores", game.min_players, game.max_players)}</p>
-                                <button
-                                    type="button"
-                                    on:click=move |_| { create.dispatch(game_id.clone()); }
-                                >
-                                    "Criar sala (você será o host)"
-                                </button>
-                                <form
-                                    class="join"
-                                    on:submit=move |ev| {
-                                        ev.prevent_default();
-                                        join.dispatch(join_code.get());
-                                    }
-                                >
-                                    <label>
-                                        "Código da sala"
-                                        <input
-                                            type="text"
-                                            maxlength="6"
-                                            prop:value=move || join_code.get()
-                                            on:input=move |ev| join_code.set(event_target_value(&ev))
-                                        />
-                                    </label>
-                                    <button type="submit">"Entrar"</button>
-                                </form>
-                                <Show when=move || error.get().is_some()>
-                                    <p class="error">{move || error.get().unwrap_or_default()}</p>
-                                </Show>
-                            </section>
-                        }.into_any()
+                        let path = game.path.clone();
+                        if is_socios_landing(&path) {
+                            let create_id = game_id.clone();
+                            view! {
+                                <section class="panel game-landing">
+                                    <h1>{game.name.clone()}</h1>
+                                    <section class="landing-join">
+                                        <h2>"Entrar em uma sala"</h2>
+                                        <form
+                                            class="join"
+                                            on:submit=move |ev| {
+                                                ev.prevent_default();
+                                                join.dispatch(join_code.get());
+                                            }
+                                        >
+                                            <label>
+                                                "Código da sala"
+                                                <input
+                                                    type="text"
+                                                    maxlength="6"
+                                                    prop:value=move || join_code.get()
+                                                    on:input=move |ev| join_code.set(event_target_value(&ev))
+                                                />
+                                            </label>
+                                            <button type="submit">"Entrar"</button>
+                                        </form>
+                                    </section>
+                                    <hr class="landing-divider"/>
+                                    <section class="landing-create">
+                                        <h2>"Criar sala"</h2>
+                                        <button
+                                            type="button"
+                                            on:click=move |_| { create.dispatch(create_id.clone()); }
+                                        >
+                                            "Criar sala (você será o host)"
+                                        </button>
+                                    </section>
+                                    <Show when=move || error.get().is_some()>
+                                        <p class="error">{move || error.get().unwrap_or_default()}</p>
+                                    </Show>
+                                </section>
+                            }.into_any()
+                        } else {
+                            let show_range = landing_shows_player_range(&path);
+                            view! {
+                                <section class="panel">
+                                    <h1>{game.name.clone()}</h1>
+                                    {show_range.then(|| view! {
+                                        <p>{format!("{} a {} jogadores", game.min_players, game.max_players)}</p>
+                                    })}
+                                    <button
+                                        type="button"
+                                        on:click=move |_| { create.dispatch(game_id.clone()); }
+                                    >
+                                        "Criar sala (você será o host)"
+                                    </button>
+                                    <form
+                                        class="join"
+                                        on:submit=move |ev| {
+                                            ev.prevent_default();
+                                            join.dispatch(join_code.get());
+                                        }
+                                    >
+                                        <label>
+                                            "Código da sala"
+                                            <input
+                                                type="text"
+                                                maxlength="6"
+                                                prop:value=move || join_code.get()
+                                                on:input=move |ev| join_code.set(event_target_value(&ev))
+                                            />
+                                        </label>
+                                        <button type="submit">"Entrar"</button>
+                                    </form>
+                                    <Show when=move || error.get().is_some()>
+                                        <p class="error">{move || error.get().unwrap_or_default()}</p>
+                                    </Show>
+                                </section>
+                            }.into_any()
+                        }
                     }
                 }
             }}
@@ -212,6 +263,8 @@ fn PlayerRoom() -> impl IntoView {
     let error = RwSignal::new(Option::<String>::None);
     let nickname = RwSignal::new(String::new());
     let token = RwSignal::new(Option::<String>::None);
+    let reveal_unlocked = RwSignal::new(Option::<i64>::None);
+    let reveal_armed = RwSignal::new(Option::<i64>::None);
 
     Effect::new(move |_| {
         let code = params.read().get("code").unwrap_or_default();
@@ -233,10 +286,25 @@ fn PlayerRoom() -> impl IntoView {
     {
         Effect::new(move |_| {
             let Some(tok) = token.get() else { return };
-            let Some(url) = ws_url(&format!("/ws/player?token={tok}")) else { return };
+            let Some(url) = ws_url(&format!("/ws/player?token={tok}")) else {
+                return;
+            };
             connect_ws(url, view, error);
         });
     }
+
+    Effect::new(move |_| {
+        let Some(current) = view.get() else { return };
+        if !is_amigos(&current.public.game.id) {
+            return;
+        }
+        arm_reveal_hold(
+            &current.public.game_public,
+            current.public.players.len(),
+            reveal_unlocked,
+            reveal_armed,
+        );
+    });
 
     view! {
         <section class="panel">
@@ -246,15 +314,19 @@ fn PlayerRoom() -> impl IntoView {
                     view! { <JoinExisting code=code error=error token=token view=view/> }.into_any()
                 }
                 (Some(_), None) => view! { <p>"Entrando na sala..."</p> }.into_any(),
-                (Some(tok), Some(current)) => view! {
-                    <PlayerPanel
-                        current=current
-                        token=tok
-                        nickname=nickname
-                        error=error
-                        view=view
-                    />
-                }.into_any(),
+                (Some(tok), Some(current)) => {
+                    let hold_reveal = amigos_hold_reveal(&current.public, reveal_unlocked.get());
+                    view! {
+                        <PlayerPanel
+                            current=current
+                            token=tok
+                            nickname=nickname
+                            error=error
+                            view=view
+                            hold_reveal=hold_reveal
+                        />
+                    }.into_any()
+                },
             }}
         </section>
     }
@@ -303,7 +375,8 @@ fn PlayerPanel(
     nickname: RwSignal<String>,
     error: RwSignal<Option<String>>,
     view: RwSignal<Option<PlayerView>>,
-) -> impl IntoView {
+    hold_reveal: bool,
+) -> AnyView {
     let code = current.public.room_code.clone();
     let screen_href = format!("/sala/{code}/tela");
     let phase_label = format!("{:?}", current.public.phase);
@@ -321,30 +394,12 @@ fn PlayerPanel(
     let amigos = is_amigos(&current.public.game.id);
     let amigos_current = current.clone();
     let token_amigos = token.clone();
+    let in_lobby = current.public.phase == party_types::PlatformPhase::Lobby;
+    let is_host = current.is_host;
 
-    view! {
-        <h1>"Sala " {code.clone()}</h1>
-        <p class="meta">
-            <span>{current.public.game.name.clone()}</span>
-            " · "
-            <span>{phase_label}</span>
-        </p>
-        <p>
-            <A href=screen_href>"Abrir tela compartilhada"</A>
-        </p>
-        <h2>"Jogadores"</h2>
-        <ul class="players">
-            {players.into_iter().map(|p| {
-                let nick = p.nickname.clone().unwrap_or_else(|| "(sem apelido)".into());
-                let flags = format!(
-                    "{}{}",
-                    if p.is_host { " host" } else { "" },
-                    if p.connected { "" } else { " offline" }
-                );
-                view! { <li>{nick}{flags}</li> }
-            }).collect_view()}
-        </ul>
+    let nickname_form = view! {
         <form
+            class="nickname-form"
             on:submit=move |ev| {
                 ev.prevent_default();
                 let tok = token_for_nick.clone();
@@ -368,11 +423,103 @@ fn PlayerPanel(
             </label>
             <button type="submit">"Confirmar apelido"</button>
         </form>
-        <Show when=move || amigos>
-            <AmigosPlayer current=amigos_current.clone() token=token_amigos.clone() view=view error=error/>
-        </Show>
+    };
+
+    let player_list = view! {
+        <section class="lobby-players">
+            <h2>"Jogadores"</h2>
+            <ul class="players styled">
+                {players.into_iter().map(|p| {
+                    let nick = p.nickname.clone().unwrap_or_else(|| "(sem apelido)".into());
+                    let flags = format!(
+                        "{}{}",
+                        if p.is_host { " host" } else { "" },
+                        if p.connected { "" } else { " offline" }
+                    );
+                    view! { <li class="player-row">{nick}{flags}</li> }
+                }).collect_view()}
+            </ul>
+        </section>
+    };
+
+    if amigos && in_lobby {
+        return view! {
+            <h1>"Sala " {code.clone()}</h1>
+            <p class="meta">
+                <span>{current.public.game.name.clone()}</span>
+                " · "
+                <span>{phase_label}</span>
+            </p>
+            <p>
+                <A href=screen_href>"Abrir tela compartilhada"</A>
+            </p>
+            <Show when=move || is_host>
+                <AmigosLobbyHost
+                    current=amigos_current.clone()
+                    token=token_amigos.clone()
+                    view=view
+                    error=error
+                />
+            </Show>
+            <section class="nickname-section">
+                <h2>"Seu apelido"</h2>
+                {nickname_form}
+            </section>
+            {player_list}
+            <Show when=move || error.get().is_some()>
+                <p class="error">{move || error.get().unwrap_or_default()}</p>
+            </Show>
+        }
+        .into_any();
+    }
+
+    if amigos {
+        return view! {
+            <h1>"Sala " {code.clone()}</h1>
+            <p class="meta">
+                <span>{current.public.game.name.clone()}</span>
+                " · "
+                <span>{phase_label}</span>
+            </p>
+            <p>
+                <A href=screen_href>"Abrir tela compartilhada"</A>
+            </p>
+            <AmigosPlayer
+                current=amigos_current.clone()
+                token=token_amigos.clone()
+                view=view
+                error=error
+                hold_reveal=hold_reveal
+            />
+            <Show when=move || is_host>
+                <AmigosHostManage
+                    current=amigos_current.clone()
+                    token=token_amigos.clone()
+                    view=view
+                    error=error
+                />
+            </Show>
+            <Show when=move || error.get().is_some()>
+                <p class="error">{move || error.get().unwrap_or_default()}</p>
+            </Show>
+        }
+        .into_any();
+    }
+
+    view! {
+        <h1>"Sala " {code.clone()}</h1>
+        <p class="meta">
+            <span>{current.public.game.name.clone()}</span>
+            " · "
+            <span>{phase_label}</span>
+        </p>
+        <p>
+            <A href=screen_href>"Abrir tela compartilhada"</A>
+        </p>
+        {player_list}
+        {nickname_form}
         <div class="actions">
-            {actions.into_iter().filter(|a| a.id != "platform:nickname" && a.id != "platform:settings" && !amigos).map(|action| {
+            {actions.into_iter().filter(|a| a.id != "platform:nickname" && a.id != "platform:settings").map(|action| {
                 let id = action.id.clone();
                 let label = action.label.clone();
                 let tok = token_for_actions.clone();
@@ -395,17 +542,15 @@ fn PlayerPanel(
                 }
             }).collect_view()}
         </div>
-        <Show when=move || !amigos>
-            <h2>"Sua tela"</h2>
-            <pre class="secret">{private.clone()}</pre>
-            <h2>"Público do jogo"</h2>
-            <pre>{public_game.clone()}</pre>
-            {results.clone().map(|text| view! { <h2>"Resultados"</h2><pre>{text}</pre> })}
-        </Show>
+        <h2>"Sua tela"</h2>
+        <pre class="secret">{private.clone()}</pre>
+        <h2>"Público do jogo"</h2>
+        <pre>{public_game.clone()}</pre>
+        {results.clone().map(|text| view! { <h2>"Resultados"</h2><pre>{text}</pre> })}
         <Show when=move || error.get().is_some()>
             <p class="error">{move || error.get().unwrap_or_default()}</p>
         </Show>
-    }
+    }.into_any()
 }
 
 #[component]
@@ -413,6 +558,8 @@ fn GameScreen() -> impl IntoView {
     let params = use_params_map();
     let view = RwSignal::new(Option::<PublicView>::None);
     let error = RwSignal::new(Option::<String>::None);
+    let reveal_unlocked = RwSignal::new(Option::<i64>::None);
+    let reveal_armed = RwSignal::new(Option::<i64>::None);
 
     Effect::new(move |_| {
         let code = params.read().get("code").unwrap_or_default();
@@ -434,10 +581,25 @@ fn GameScreen() -> impl IntoView {
             if code.is_empty() {
                 return;
             }
-            let Some(url) = ws_url(&format!("/ws/screen?code={code}")) else { return };
+            let Some(url) = ws_url(&format!("/ws/screen?code={code}")) else {
+                return;
+            };
             connect_public_ws(url, view, error);
         });
     }
+
+    Effect::new(move |_| {
+        let Some(current) = view.get() else { return };
+        if !is_amigos(&current.game.id) {
+            return;
+        }
+        arm_reveal_hold(
+            &current.game_public,
+            current.players.len(),
+            reveal_unlocked,
+            reveal_armed,
+        );
+    });
 
     view! {
         <section class="screen">
@@ -445,7 +607,8 @@ fn GameScreen() -> impl IntoView {
                 None => view! { <p>"Carregando tela compartilhada..."</p> }.into_any(),
                 Some(current) => {
                     if is_amigos(&current.game.id) {
-                        view! { <AmigosScreen current=current/> }.into_any()
+                        let hold_reveal = amigos_hold_reveal(&current, reveal_unlocked.get());
+                        view! { <AmigosScreen current=current hold_reveal=hold_reveal/> }.into_any()
                     } else {
                         let players = current.players.clone();
                         let public_game = serde_json::to_string_pretty(&current.game_public).unwrap_or_default();
@@ -474,18 +637,16 @@ fn GameScreen() -> impl IntoView {
 }
 
 #[cfg(not(feature = "ssr"))]
-fn connect_ws(
-    url: String,
-    view: RwSignal<Option<PlayerView>>,
-    error: RwSignal<Option<String>>,
-) {
+fn connect_ws(url: String, view: RwSignal<Option<PlayerView>>, error: RwSignal<Option<String>>) {
     use wasm_bindgen::closure::Closure;
     use wasm_bindgen::JsCast;
     use web_sys::{MessageEvent, WebSocket};
 
     let Ok(ws) = WebSocket::new(&url) else { return };
     let on_message = Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {
-        let Some(text) = event.data().as_string() else { return };
+        let Some(text) = event.data().as_string() else {
+            return;
+        };
         match serde_json::from_str::<WsServerMessage>(&text) {
             Ok(WsServerMessage::Player { view: next }) => {
                 error.set(None);
@@ -511,7 +672,9 @@ fn connect_public_ws(
 
     let Ok(ws) = WebSocket::new(&url) else { return };
     let on_message = Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {
-        let Some(text) = event.data().as_string() else { return };
+        let Some(text) = event.data().as_string() else {
+            return;
+        };
         match serde_json::from_str::<WsServerMessage>(&text) {
             Ok(WsServerMessage::Public { view: next }) => {
                 error.set(None);
@@ -523,4 +686,42 @@ fn connect_public_ws(
     });
     ws.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
     on_message.forget();
+}
+
+fn amigos_hold_reveal(public: &PublicView, unlocked: Option<i64>) -> bool {
+    view_should_hold_reveal(&public.game_public, public.players.len())
+        && unlocked != Some(view_reveal_round_key(&public.game_public))
+}
+
+fn arm_reveal_hold(
+    game_public: &serde_json::Value,
+    player_count: usize,
+    unlocked: RwSignal<Option<i64>>,
+    armed: RwSignal<Option<i64>>,
+) {
+    if !view_should_hold_reveal(game_public, player_count) {
+        return;
+    }
+    let round_key = view_reveal_round_key(game_public);
+    if unlocked.get_untracked() == Some(round_key) || armed.get_untracked() == Some(round_key) {
+        return;
+    }
+    armed.set(Some(round_key));
+    #[cfg(not(feature = "ssr"))]
+    {
+        use wasm_bindgen::closure::Closure;
+        use wasm_bindgen::JsCast;
+        let cb = Closure::once(move || {
+            unlocked.set(Some(round_key));
+        });
+        let _ = window().set_timeout_with_callback_and_timeout_and_arguments_0(
+            cb.as_ref().unchecked_ref(),
+            REVEAL_HOLD_MS as i32,
+        );
+        cb.forget();
+    }
+    #[cfg(feature = "ssr")]
+    {
+        let _ = (unlocked, REVEAL_HOLD_MS);
+    }
 }
