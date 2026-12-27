@@ -13,9 +13,11 @@ use crate::api::{
 };
 use crate::games::amigos::{
     is_amigos, view_reveal_round_key, view_should_hold_reveal, AmigosHostManage, AmigosLobbyHost,
-    AmigosPlayer, AmigosScreen,
+    AmigosPlayer, AmigosResults, AmigosScreen, AmigosScreenResults,
 };
-use crate::games::amigos_ui::{is_socios_landing, landing_shows_player_range, REVEAL_HOLD_MS};
+use crate::games::amigos_ui::{
+    is_socios_landing, landing_shows_player_range, should_open_results, REVEAL_HOLD_MS,
+};
 #[cfg(not(feature = "ssr"))]
 use crate::session::ws_url;
 use crate::session::{load_token, save_token};
@@ -71,6 +73,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/") view=HomePage/>
                     <Route path=path!("/jogo/:path") view=GameLanding/>
                     <Route path=path!("/sala/:code") view=PlayerRoom/>
+                    <Route path=path!("/sala/:code/resultado") view=ResultsRoom/>
                     <Route path=path!("/sala/:code/tela") view=GameScreen/>
                 </Routes>
             </main>
@@ -304,6 +307,10 @@ fn PlayerRoom() -> impl IntoView {
             reveal_unlocked,
             reveal_armed,
         );
+        if is_amigos(&current.public.game.id) && should_open_results(&current.public.phase) {
+            let url = format!("/sala/{}/resultado", current.public.room_code);
+            let _ = window().location().set_href(&url);
+        }
     });
 
     view! {
@@ -445,14 +452,6 @@ fn PlayerPanel(
     if amigos && in_lobby {
         return view! {
             <h1>"Sala " {code.clone()}</h1>
-            <p class="meta">
-                <span>{current.public.game.name.clone()}</span>
-                " · "
-                <span>{phase_label}</span>
-            </p>
-            <p>
-                <A href=screen_href>"Abrir tela compartilhada"</A>
-            </p>
             <Show when=move || is_host>
                 <AmigosLobbyHost
                     current=amigos_current.clone()
@@ -466,6 +465,11 @@ fn PlayerPanel(
                 {nickname_form}
             </section>
             {player_list}
+            <Show when=move || is_host>
+                <p class="host-screen-link">
+                    <A href=screen_href.clone()>"Abrir tela compartilhada"</A>
+                </p>
+            </Show>
             <Show when=move || error.get().is_some()>
                 <p class="error">{move || error.get().unwrap_or_default()}</p>
             </Show>
@@ -476,14 +480,6 @@ fn PlayerPanel(
     if amigos {
         return view! {
             <h1>"Sala " {code.clone()}</h1>
-            <p class="meta">
-                <span>{current.public.game.name.clone()}</span>
-                " · "
-                <span>{phase_label}</span>
-            </p>
-            <p>
-                <A href=screen_href>"Abrir tela compartilhada"</A>
-            </p>
             <AmigosPlayer
                 current=amigos_current.clone()
                 token=token_amigos.clone()
@@ -498,6 +494,11 @@ fn PlayerPanel(
                     view=view
                     error=error
                 />
+            </Show>
+            <Show when=move || is_host>
+                <p class="host-screen-link">
+                    <A href=screen_href.clone()>"Abrir tela compartilhada"</A>
+                </p>
             </Show>
             <Show when=move || error.get().is_some()>
                 <p class="error">{move || error.get().unwrap_or_default()}</p>
@@ -554,6 +555,82 @@ fn PlayerPanel(
 }
 
 #[component]
+fn ResultsRoom() -> impl IntoView {
+    let params = use_params_map();
+    let view = RwSignal::new(Option::<PlayerView>::None);
+    let error = RwSignal::new(Option::<String>::None);
+    let token = RwSignal::new(Option::<String>::None);
+
+    Effect::new(move |_| {
+        let code = params.read().get("code").unwrap_or_default();
+        if code.is_empty() {
+            return;
+        }
+        if let Some(saved) = load_token(&code) {
+            token.set(Some(saved.clone()));
+            leptos::task::spawn_local(async move {
+                match fetch_player_view(saved).await {
+                    Ok(v) => view.set(Some(v)),
+                    Err(err) => error.set(Some(err.to_string())),
+                }
+            });
+        }
+    });
+
+    #[cfg(not(feature = "ssr"))]
+    {
+        Effect::new(move |_| {
+            let Some(tok) = token.get() else { return };
+            let Some(url) = ws_url(&format!("/ws/player?token={tok}")) else {
+                return;
+            };
+            connect_ws(url, view, error);
+        });
+    }
+
+    Effect::new(move |_| {
+        let Some(current) = view.get() else { return };
+        if is_amigos(&current.public.game.id) && !should_open_results(&current.public.phase) {
+            let url = format!("/sala/{}", current.public.room_code);
+            let _ = window().location().set_href(&url);
+        }
+    });
+
+    view! {
+        <section class="panel">
+            {move || match (token.get(), view.get()) {
+                (None, _) => view! { <p>"Entre na sala para ver o resultado."</p> }.into_any(),
+                (Some(_), None) => view! { <p>"Carregando resultados..."</p> }.into_any(),
+                (Some(tok), Some(current)) => {
+                    let is_host = current.is_host;
+                    let code = current.public.room_code.clone();
+                    let screen_href = format!("/sala/{code}/tela");
+                    view! {
+                        <AmigosResults current=current.clone()/>
+                        <Show when=move || is_host>
+                            <AmigosHostManage
+                                current=current.clone()
+                                token=tok.clone()
+                                view=view
+                                error=error
+                            />
+                        </Show>
+                        <Show when=move || is_host>
+                            <p class="host-screen-link">
+                                <A href=screen_href.clone()>"Abrir tela compartilhada"</A>
+                            </p>
+                        </Show>
+                    }.into_any()
+                }
+            }}
+            <Show when=move || error.get().is_some()>
+                <p class="error">{move || error.get().unwrap_or_default()}</p>
+            </Show>
+        </section>
+    }
+}
+
+#[component]
 fn GameScreen() -> impl IntoView {
     let params = use_params_map();
     let view = RwSignal::new(Option::<PublicView>::None);
@@ -607,8 +684,12 @@ fn GameScreen() -> impl IntoView {
                 None => view! { <p>"Carregando tela compartilhada..."</p> }.into_any(),
                 Some(current) => {
                     if is_amigos(&current.game.id) {
-                        let hold_reveal = amigos_hold_reveal(&current, reveal_unlocked.get());
-                        view! { <AmigosScreen current=current hold_reveal=hold_reveal/> }.into_any()
+                        if should_open_results(&current.phase) {
+                            view! { <AmigosScreenResults current=current/> }.into_any()
+                        } else {
+                            let hold_reveal = amigos_hold_reveal(&current, reveal_unlocked.get());
+                            view! { <AmigosScreen current=current hold_reveal=hold_reveal/> }.into_any()
+                        }
                     } else {
                         let players = current.players.clone();
                         let public_game = serde_json::to_string_pretty(&current.game_public).unwrap_or_default();

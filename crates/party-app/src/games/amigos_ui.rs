@@ -115,6 +115,73 @@ pub fn public_hides_vote_targets(game_public: &Value) -> bool {
         && !encoded.contains("target_id")
 }
 
+pub fn should_open_results(phase: &PlatformPhase) -> bool {
+    matches!(phase, PlatformPhase::Results | PlatformPhase::Closed)
+}
+
+pub fn host_action_class(action_id: &str) -> &'static str {
+    match action_id {
+        "platform:close" => "btn-danger",
+        ACTION_CLOSE_VOTING => "btn-warn",
+        ACTION_NEXT_ROUND => "btn-next",
+        _ => "",
+    }
+}
+
+pub fn scored_question_lines(game_private: &Value) -> Vec<String> {
+    game_private
+        .get("scored_questions")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    let question = row.get("question").and_then(Value::as_str)?;
+                    let points = row.get("points").and_then(Value::as_u64).unwrap_or(0);
+                    let round = row.get("round").and_then(Value::as_u64).unwrap_or(0);
+                    Some(format!("Rodada {round}: {question} ({points} ponto(s))"))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn ranking_rows(results: &Value, standings: &Value) -> Vec<(String, u64)> {
+    let source = results
+        .get("standings")
+        .cloned()
+        .unwrap_or_else(|| standings.clone());
+    source
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|row| {
+            let id = row.get("player_id").and_then(Value::as_str)?.to_string();
+            let score = row.get("score").and_then(Value::as_u64).unwrap_or(0);
+            Some((id, score))
+        })
+        .collect()
+}
+
+pub fn winner_ids(results: &Value, ranking: &[(String, u64)]) -> Vec<String> {
+    if let Some(winners) = results.get("winners").and_then(Value::as_array) {
+        return winners
+            .iter()
+            .filter_map(|row| {
+                row.get("player_id")
+                    .and_then(Value::as_str)
+                    .map(|s| s.to_string())
+            })
+            .collect();
+    }
+    let max = ranking.iter().map(|(_, score)| *score).max().unwrap_or(0);
+    ranking
+        .iter()
+        .filter(|(_, score)| *score == max && max > 0)
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,6 +298,25 @@ mod tests {
         assert!(css.contains(".reveal-loading"));
         assert!(css.contains("@keyframes turn-in"));
         assert!(css.contains("@keyframes spin"));
+        assert!(css.contains(".btn-danger"));
+        assert!(css.contains(".btn-warn"));
+        assert!(css.contains(".match-divider"));
+        assert!(css.contains(".next-round-slot"));
+        assert!(css.contains(".question-card"));
+        assert!(css.contains(".card-corner"));
+        assert!(css.contains("@keyframes card-deal"));
+    }
+
+    #[test]
+    fn question_is_rendered_as_playing_card() {
+        let src = std::fs::read_to_string(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/games/amigos.rs"),
+        )
+        .unwrap();
+        assert!(src.contains("question-card"));
+        assert!(src.contains("card-corner"));
+        assert!(src.contains("QuestionCard"));
+        assert_eq!(src.matches("<QuestionCard").count(), 2);
     }
 
     #[test]
@@ -250,5 +336,34 @@ mod tests {
         let socios_block = landing.split("} else {").next().unwrap();
         assert!(!socios_block.contains("jogadores"));
         assert!(!socios_block.contains("min_players"));
+    }
+
+    #[test]
+    fn results_open_when_match_or_room_ends() {
+        assert!(should_open_results(&PlatformPhase::Results));
+        assert!(should_open_results(&PlatformPhase::Closed));
+        assert!(!should_open_results(&PlatformPhase::Playing));
+        assert!(!should_open_results(&PlatformPhase::Lobby));
+    }
+
+    #[test]
+    fn host_buttons_have_distinct_colors() {
+        assert_eq!(host_action_class("platform:close"), "btn-danger");
+        assert_eq!(host_action_class(ACTION_CLOSE_VOTING), "btn-warn");
+        assert_eq!(host_action_class(ACTION_NEXT_ROUND), "btn-next");
+    }
+
+    #[test]
+    fn scored_questions_are_listed_for_the_player() {
+        let private = json!({
+            "submitted": true,
+            "scored_questions": [
+                { "round": 1, "question": "Quem some na festa?", "points": 2 }
+            ]
+        });
+        assert_eq!(
+            scored_question_lines(&private),
+            vec!["Rodada 1: Quem some na festa? (2 ponto(s))"]
+        );
     }
 }

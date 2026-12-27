@@ -32,7 +32,8 @@ fn three_players(path: PathBuf) -> (Platform, String, String, String, String) {
     p.set_nickname(&created.token, "Ana").unwrap();
     p.set_nickname(&b.token, "Bia").unwrap();
     p.set_nickname(&c.token, "Caio").unwrap();
-    p.set_settings(&created.token, json!({ "rounds": 10 })).unwrap();
+    p.set_settings(&created.token, json!({ "rounds": 10 }))
+        .unwrap();
     (p, created.room_code, created.token, b.token, c.token)
 }
 
@@ -70,10 +71,10 @@ fn play_round_hides_votes_and_scores_on_reveal() {
         .unwrap();
     let public = p.public_view(&code).unwrap();
     assert_eq!(public.game_public["stage"], "reveal");
-    assert_eq!(
-        public.game_public["round_tally"][b_id].as_u64(),
-        Some(2)
-    );
+    assert_eq!(public.game_public["round_tally"][b_id].as_u64(), Some(2));
+    let b_private = p.player_view(&b).unwrap().game_private;
+    assert_eq!(b_private["scored_questions"][0]["points"], json!(2));
+    assert!(public.game_public.get("scored_questions").is_none());
 }
 
 #[test]
@@ -83,11 +84,16 @@ fn host_closes_empty_then_can_advance() {
     let (p, _, host, _, _) = three_players(path);
     p.start_match(&host).unwrap();
     let first = p.player_view(&host).unwrap().public.game_public["question_id"].clone();
-    p.submit_action(&host, ACTION_CLOSE_VOTING, &json!({})).unwrap();
+    p.submit_action(&host, ACTION_CLOSE_VOTING, &json!({}))
+        .unwrap();
     let view = p.player_view(&host).unwrap();
     assert_eq!(view.public.game_public["stage"], "reveal");
-    assert!(view.public.game_public["round_leaders"].as_array().unwrap().is_empty());
-    p.submit_action(&host, ACTION_NEXT_ROUND, &json!({})).unwrap();
+    assert!(view.public.game_public["round_leaders"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    p.submit_action(&host, ACTION_NEXT_ROUND, &json!({}))
+        .unwrap();
     let second = p.player_view(&host).unwrap().public.game_public["question_id"].clone();
     assert_ne!(first, second);
 }
@@ -102,7 +108,10 @@ fn end_mid_vote_keeps_question_used_on_restart() {
         .as_i64()
         .unwrap();
     p.end_match(&host).unwrap();
-    assert_eq!(p.player_view(&host).unwrap().public.phase, PlatformPhase::Results);
+    assert_eq!(
+        p.player_view(&host).unwrap().public.phase,
+        PlatformPhase::Results
+    );
     p.restart_match(&host).unwrap();
     let second = p.player_view(&host).unwrap().public.game_public["question_id"]
         .as_i64()
@@ -120,4 +129,20 @@ fn guest_cannot_close_voting() {
         .submit_action(&guest, ACTION_CLOSE_VOTING, &json!({}))
         .unwrap_err();
     assert!(matches!(err, CoreError::NotHost));
+}
+
+#[test]
+fn closed_room_keeps_results_for_ranking() {
+    let path = db();
+    seed(&path, 12);
+    let (p, code, host, b, _) = three_players(path);
+    p.start_match(&host).unwrap();
+    p.end_match(&host).unwrap();
+    p.close_room(&host).unwrap();
+    let public = p.public_view(&code).unwrap();
+    assert_eq!(public.phase, PlatformPhase::Closed);
+    assert!(public.results.is_some());
+    let guest = p.player_view(&b).unwrap();
+    assert_eq!(guest.public.phase, PlatformPhase::Closed);
+    assert!(guest.game_private.get("scored_questions").is_some());
 }

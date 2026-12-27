@@ -129,7 +129,9 @@ impl Platform {
     pub fn reconnect(&self, token: &str) -> Result<Mutation, CoreError> {
         let player = self.store.player_by_token(token)?;
         let room = self.store.room_by_id(&player.room_id)?;
-        self.ensure_open(&room)?;
+        if room.phase != PlatformPhase::Closed {
+            self.ensure_open(&room)?;
+        }
         self.store.set_connected(token, true)?;
         self.mutation(&room.code)
     }
@@ -331,7 +333,9 @@ impl Platform {
                 return Ok(code);
             }
         }
-        Err(CoreError::Game("não foi possível gerar código da sala".into()))
+        Err(CoreError::Game(
+            "não foi possível gerar código da sala".into(),
+        ))
     }
 
     fn mutation(&self, code: &str) -> Result<Mutation, CoreError> {
@@ -353,7 +357,9 @@ impl Platform {
         } else {
             game.public_state(&room.match_state, &room.phase)
         };
-        let results = if room.phase == PlatformPhase::Results {
+        let results = if room.phase == PlatformPhase::Results
+            || (room.phase == PlatformPhase::Closed && !room.match_state.is_null())
+        {
             Some(game.results(&room.match_state))
         } else {
             None
@@ -381,6 +387,7 @@ impl Platform {
             let mut actions = platform_actions(player, &room.phase);
             let game_private = if room.phase == PlatformPhase::Playing
                 || room.phase == PlatformPhase::Results
+                || room.phase == PlatformPhase::Closed
             {
                 if room.phase == PlatformPhase::Playing {
                     actions.extend(game.available_actions(
